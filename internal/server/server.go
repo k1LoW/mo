@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -1095,7 +1096,9 @@ func (s *State) removeFileWatch(absPath string) {
 		return
 	}
 	delete(s.fileWatchTargets, target)
-	if s.watcher != nil {
+	if runtime.GOOS == "windows" {
+		s.removeDirWatchTarget(filepath.Dir(target))
+	} else if s.watcher != nil {
 		if err := s.watcher.Remove(target); err != nil {
 			slog.Warn("failed to unwatch file", "path", absPath, "target", target, "error", err)
 		}
@@ -1120,7 +1123,10 @@ func (s *State) removeDirWatch(dir string) {
 		target = canonical
 	}
 	s.unregisterPathAlias(dir)
+	s.removeDirWatchTarget(target)
+}
 
+func (s *State) removeDirWatchTarget(target string) {
 	targetCount := s.watchTargets[target]
 	if targetCount > 1 {
 		s.watchTargets[target] = targetCount - 1
@@ -1129,7 +1135,7 @@ func (s *State) removeDirWatch(dir string) {
 	delete(s.watchTargets, target)
 	if s.watcher != nil {
 		if err := s.watcher.Remove(target); err != nil {
-			slog.Warn("failed to remove directory watch", "dir", dir, "target", target, "error", err)
+			slog.Warn("failed to remove directory watch", "target", target, "error", err)
 		}
 	}
 }
@@ -1165,11 +1171,13 @@ func (s *State) watchLoop() {
 								}
 								return
 							}
-							if err := s.watcher.Add(eventPath, watchOps); err != nil && !errors.Is(err, fswatcher.ErrAlreadyAdded) {
-								slog.Warn("failed to re-watch file", "path", eventPath, "error", err)
-								return
+							if runtime.GOOS != "windows" {
+								if err := s.watcher.Add(eventPath, watchOps); err != nil && !errors.Is(err, fswatcher.ErrAlreadyAdded) {
+									slog.Warn("failed to re-watch file", "path", eventPath, "error", err)
+									return
+								}
+								slog.Info("re-watching file", "path", eventPath)
 							}
-							slog.Info("re-watching file", "path", eventPath)
 							s.scheduleFileChanged(eventPath)
 						})
 					}
@@ -1505,13 +1513,17 @@ func (s *State) addFileWatch(absPath, canonical string) {
 		s.registerPathAlias(absPath, canonical)
 		return
 	}
-	if s.watcher != nil {
-		if err := s.watcher.Add(target, watchOps); err != nil && !errors.Is(err, fswatcher.ErrAlreadyAdded) {
-			delete(s.watchedFiles, absPath)
-			delete(s.fileWatchTargets, target)
-			slog.Warn("failed to watch file", "path", absPath, "target", target, "error", err)
-			return
-		}
+	var err error
+	if runtime.GOOS == "windows" {
+		err = s.addDirWatchTarget(filepath.Dir(target))
+	} else if s.watcher != nil {
+		err = s.watcher.Add(target, watchOps)
+	}
+	if err != nil && !errors.Is(err, fswatcher.ErrAlreadyAdded) {
+		delete(s.watchedFiles, absPath)
+		delete(s.fileWatchTargets, target)
+		slog.Warn("failed to watch file", "path", absPath, "target", target, "error", err)
+		return
 	}
 	s.registerPathAlias(absPath, canonical)
 }
@@ -1544,31 +1556,32 @@ func (s *State) addPatternDirWatch(gp *GlobPattern, dir string) {
 	if s.watchedDirs == nil {
 		s.watchedDirs = make(map[string]int)
 	}
-	if s.watchTargets == nil {
-		s.watchTargets = make(map[string]int)
-	}
 	s.watchedDirs[dir]++
 	if s.watchedDirs[dir] > 1 {
 		gp.watchedDirs[dir] = struct{}{}
 		return
 	}
 
-	s.watchTargets[target]++
-	if s.watchTargets[target] > 1 {
-		s.registerPathAlias(dir, canonical)
-		gp.watchedDirs[dir] = struct{}{}
+	if err := s.addDirWatchTarget(target); err != nil {
+		delete(s.watchedDirs, dir)
+		slog.Warn("failed to watch directory", "path", dir, "target", target, "error", err)
 		return
-	}
-	if s.watcher != nil {
-		if err := s.watcher.Add(target, watchOps); err != nil && !errors.Is(err, fswatcher.ErrAlreadyAdded) {
-			delete(s.watchedDirs, dir)
-			delete(s.watchTargets, target)
-			slog.Warn("failed to watch directory", "path", dir, "target", target, "error", err)
-			return
-		}
 	}
 	s.registerPathAlias(dir, canonical)
 	gp.watchedDirs[dir] = struct{}{}
+}
+
+func (s *State) addDirWatchTarget(target string) error {
+	if s.watchTargets == nil {
+		s.watchTargets = make(map[string]int)
+	}
+	if s.watchTargets[target] == 0 && s.watcher != nil {
+		if err := s.watcher.Add(target, watchOps); err != nil && !errors.Is(err, fswatcher.ErrAlreadyAdded) {
+			return err
+		}
+	}
+	s.watchTargets[target]++
+	return nil
 }
 
 func (s *State) handleCreateForGlobs(path string) {

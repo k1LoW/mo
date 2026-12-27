@@ -1856,6 +1856,47 @@ func TestDirMove(t *testing.T) {
 	}
 }
 
+func TestDirectFileWatch(t *testing.T) {
+	ctx, cancel := donegroup.WithCancel(context.Background())
+	defer cancel()
+	s := NewState(ctx)
+	t.Cleanup(s.CloseAllSubscribers)
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "note.md")
+	if err := os.WriteFile(path, []byte("# before"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddFile(path, DefaultGroup); err != nil {
+		t.Fatal(err)
+	}
+
+	pattern := filepath.Join(dir, "*.txt")
+	if _, err := s.AddPattern(pattern, DefaultGroup); err != nil {
+		t.Fatal(err)
+	}
+	if !s.RemovePattern(pattern, DefaultGroup) {
+		t.Fatal("could not remove directory pattern")
+	}
+
+	ch := s.Subscribe()
+	defer s.Unsubscribe(ch)
+	if err := os.WriteFile(path, []byte("# after"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case event := <-ch:
+			if event.Name == eventFileChanged {
+				return
+			}
+		case <-deadline:
+			t.Fatal("no change notification for the directly opened file")
+		}
+	}
+}
+
 func TestWatchedFile_RetainedAfterAtomicSaveRewrite(t *testing.T) {
 	// Regression: macOS FSEvents coalesces historical flags, so a plain
 	// Write after a previous atomic save (write tmp + rename) arrives as
