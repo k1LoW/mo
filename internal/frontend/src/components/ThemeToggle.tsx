@@ -7,14 +7,15 @@ import {
   useSyncExternalStore,
 } from "react";
 
-type Theme = "light" | "dark";
+type Theme = "light" | "dark" | "sepia";
 type ThemePreference = "system" | Theme;
 
-const THEMES: ThemePreference[] = ["system", "light", "dark"];
+const THEMES: ThemePreference[] = ["system", "light", "dark", "sepia"];
 const LABELS: Record<ThemePreference, string> = {
   system: "System",
   light: "Light",
   dark: "Dark",
+  sepia: "Sepia",
 };
 
 function getInitialTheme(): ThemePreference {
@@ -168,6 +169,9 @@ function ThemeIcon({ theme, className }: { theme: ThemePreference; className: st
       )}
       {theme === "dark" && (
         <path d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z" />
+      )}
+      {theme === "sepia" && (
+        <path d="M12 6c-3-2-6-2-10-1v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1Zm0 0v14" />
       )}
     </svg>
   );
