@@ -1,5 +1,12 @@
 # Changelog
 
+## [v1.9.0](https://github.com/k1LoW/mo/compare/v1.8.2...v1.9.0) - 2027-01-01
+
+### New Features 🎉
+- feat(frontend): add a System theme option that follows OS appearance by @syumai in https://github.com/k1LoW/mo/pull/344
+### Dependency Updates ⬆️
+- chore(deps): bump the dependencies group across 1 directory with 3 updates by @dependabot[bot] in https://github.com/k1LoW/mo/pull/340
+
 ## [v1.8.2](https://github.com/k1LoW/mo/compare/v1.8.1...v1.8.2) - 2026-11-17
 
 ## [v1.8.1](https://github.com/k1LoW/mo/compare/v1.8.0...v1.8.1) - 2026-11-17
