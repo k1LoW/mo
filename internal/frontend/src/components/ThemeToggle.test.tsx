@@ -1,56 +1,124 @@
-import { describe, it, expect, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ThemeToggle } from "./ThemeToggle";
+
+function mockSystemTheme(dark: boolean) {
+  const media = Object.assign(new EventTarget(), { matches: dark });
+  vi.spyOn(window, "matchMedia").mockReturnValue(media as MediaQueryList);
+  const setDark = (matches: boolean) => {
+    media.matches = matches;
+    act(() => {
+      media.dispatchEvent(new Event("change"));
+    });
+  };
+  return { media, setDark };
+}
 
 beforeEach(() => {
   localStorage.clear();
   document.documentElement.removeAttribute("data-theme");
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe("ThemeToggle", () => {
-  it("renders toggle button", () => {
+  it("defaults to System and follows changes without saving the resolved color", () => {
+    const { setDark } = mockSystemTheme(true);
     render(<ThemeToggle />);
-    expect(screen.getByTitle("Toggle theme")).toBeInTheDocument();
+    expect(window.matchMedia).toHaveBeenCalledWith("(prefers-color-scheme: dark)");
+    expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+
+    setDark(false);
+    expect(document.documentElement).toHaveAttribute("data-theme", "light");
+    expect(localStorage.getItem("mo-theme")).toBe("system");
   });
 
-  it("sets data-theme attribute on document", () => {
-    localStorage.setItem("mo-theme", "dark");
-    render(<ThemeToggle />);
-    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
-  });
-
-  it("toggles from light to dark on click", async () => {
+  it("updates the button label while keeping System selected", async () => {
     const user = userEvent.setup();
-    localStorage.setItem("mo-theme", "light");
+    const { setDark } = mockSystemTheme(false);
     render(<ThemeToggle />);
+    const button = screen.getByRole("button", { name: "Theme: System (Light)" });
+    await user.click(button);
 
-    await user.click(screen.getByTitle("Toggle theme"));
-    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    setDark(true);
+    expect(button).toHaveAccessibleName("Theme: System (Dark)");
+    expect(screen.getByRole("menuitemradio", { checked: true })).toHaveTextContent("System");
+  });
+
+  it("unsubscribes from system changes on unmount", () => {
+    const { media } = mockSystemTheme(false);
+    const add = vi.spyOn(media, "addEventListener");
+    const remove = vi.spyOn(media, "removeEventListener");
+    const { unmount } = render(<ThemeToggle />);
+
+    expect(add).toHaveBeenCalledWith("change", expect.any(Function));
+    unmount();
+    expect(remove).toHaveBeenCalledWith("change", add.mock.calls[0][1]);
+  });
+
+  it.each(["light", "dark"])("keeps the saved %s theme across system changes", (theme) => {
+    const { setDark } = mockSystemTheme(theme === "light");
+    localStorage.setItem("mo-theme", theme);
+    render(<ThemeToggle />);
+    expect(document.documentElement).toHaveAttribute("data-theme", theme);
+    setDark(true);
+    expect(document.documentElement).toHaveAttribute("data-theme", theme);
+    setDark(false);
+    expect(document.documentElement).toHaveAttribute("data-theme", theme);
+    expect(localStorage.getItem("mo-theme")).toBe(theme);
+  });
+
+  it("can switch to a fixed theme and back to the current system theme", async () => {
+    const user = userEvent.setup();
+    const { setDark } = mockSystemTheme(false);
+    render(<ThemeToggle />);
+    const button = screen.getByRole("button", { name: "Theme: System (Light)" });
+
+    await user.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("menuitemradio", { checked: true })).toHaveTextContent("System");
+    await user.click(screen.getByRole("menuitemradio", { name: "Light" }));
+    expect(button).toHaveAccessibleName("Theme: Light");
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(localStorage.getItem("mo-theme")).toBe("light");
+    setDark(true);
+    expect(document.documentElement).toHaveAttribute("data-theme", "light");
+
+    await user.click(button);
+    expect(screen.getByRole("menuitemradio", { checked: true })).toHaveTextContent("Light");
+    await user.click(screen.getByRole("menuitemradio", { name: "System" }));
+    expect(localStorage.getItem("mo-theme")).toBe("system");
+    expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+    setDark(false);
+    expect(document.documentElement).toHaveAttribute("data-theme", "light");
+  });
+
+  it("supports keyboard navigation and restores focus on selection and Escape", async () => {
+    const user = userEvent.setup();
+    render(<ThemeToggle />);
+    const button = screen.getByRole("button", { name: "Theme: System (Light)" });
+    button.focus();
+    await user.keyboard("{Enter}{ArrowUp}{Enter}");
+    expect(button).toHaveFocus();
+    expect(button).toHaveAccessibleName("Theme: Dark");
+    expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+
+    await user.keyboard("{Enter}{ArrowDown}");
+    expect(screen.getByRole("menuitemradio", { name: "System" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(button).toHaveFocus();
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(localStorage.getItem("mo-theme")).toBe("dark");
   });
 
-  it("toggles from dark to light on click", async () => {
+  it("dismisses the menu on outside click", async () => {
     const user = userEvent.setup();
-    localStorage.setItem("mo-theme", "dark");
     render(<ThemeToggle />);
-
-    await user.click(screen.getByTitle("Toggle theme"));
-    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
-    expect(localStorage.getItem("mo-theme")).toBe("light");
-  });
-
-  it("has aria-pressed true in dark mode", () => {
-    localStorage.setItem("mo-theme", "dark");
-    render(<ThemeToggle />);
-    const button = screen.getByRole("button", { name: "Dark mode" });
-    expect(button).toHaveAttribute("aria-pressed", "true");
-  });
-
-  it("has aria-pressed false in light mode", () => {
-    localStorage.setItem("mo-theme", "light");
-    render(<ThemeToggle />);
-    const button = screen.getByRole("button", { name: "Dark mode" });
-    expect(button).toHaveAttribute("aria-pressed", "false");
+    await user.click(screen.getByRole("button", { name: "Theme: System (Light)" }));
+    await user.click(document.body);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 });

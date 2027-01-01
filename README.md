@@ -18,7 +18,7 @@
 - LaTeX math rendering ([KaTeX](https://katex.org/))
 - [GitHub Alerts](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#alerts) (admonitions)
 - Fullscreen zoom modal for images and Mermaid diagrams
-- <img src="images/icons/theme-light.svg" width="16" height="16" alt="dark theme"> Dark / <img src="images/icons/theme-dark.svg" width="16" height="16" alt="light theme"> light theme
+- <img src="images/icons/theme-system.svg" width="16" height="16" alt="system theme"> System (default, follows your OS) / <img src="images/icons/theme-dark.svg" width="16" height="16" alt="light theme"> light / <img src="images/icons/theme-light.svg" width="16" height="16" alt="dark theme"> dark themes
 - <img src="images/icons/group.svg" width="16" height="16" alt="group"> File grouping
 - <img src="images/icons/toc.svg" width="16" height="16" alt="toc"> Table of contents panel
 - <img src="images/icons/view-flat.svg" width="16" height="16" alt="flat view"> Flat / <img src="images/icons/view-tree.svg" width="16" height="16" alt="tree view"> tree sidebar view with drag-and-drop reorder
