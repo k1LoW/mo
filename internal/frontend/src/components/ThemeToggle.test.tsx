@@ -59,7 +59,7 @@ describe("ThemeToggle", () => {
     expect(remove).toHaveBeenCalledWith("change", add.mock.calls[0][1]);
   });
 
-  it.each(["light", "dark"])("keeps the saved %s theme across system changes", (theme) => {
+  it.each(["light", "dark", "sepia"])("keeps the saved %s theme across system changes", (theme) => {
     const { setDark } = mockSystemTheme(theme === "light");
     localStorage.setItem("mo-theme", theme);
     render(<ThemeToggle />);
@@ -71,7 +71,8 @@ describe("ThemeToggle", () => {
     expect(localStorage.getItem("mo-theme")).toBe(theme);
   });
 
-  it("can switch to a fixed theme and back to the current system theme", async () => {
+  it.each(["Light", "Dark", "Sepia"])("switches from %s back to System", async (label) => {
+    const theme = label.toLowerCase();
     const user = userEvent.setup();
     const { setDark } = mockSystemTheme(false);
     render(<ThemeToggle />);
@@ -80,15 +81,15 @@ describe("ThemeToggle", () => {
     await user.click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("menuitemradio", { checked: true })).toHaveTextContent("System");
-    await user.click(screen.getByRole("menuitemradio", { name: "Light" }));
-    expect(button).toHaveAccessibleName("Theme: Light");
+    await user.click(screen.getByRole("menuitemradio", { name: label }));
+    expect(button).toHaveAccessibleName(`Theme: ${label}`);
     expect(button).toHaveAttribute("aria-expanded", "false");
-    expect(localStorage.getItem("mo-theme")).toBe("light");
+    expect(localStorage.getItem("mo-theme")).toBe(theme);
     setDark(true);
-    expect(document.documentElement).toHaveAttribute("data-theme", "light");
+    expect(document.documentElement).toHaveAttribute("data-theme", theme);
 
     await user.click(button);
-    expect(screen.getByRole("menuitemradio", { checked: true })).toHaveTextContent("Light");
+    expect(screen.getByRole("menuitemradio", { checked: true })).toHaveTextContent(label);
     await user.click(screen.getByRole("menuitemradio", { name: "System" }));
     expect(localStorage.getItem("mo-theme")).toBe("system");
     expect(document.documentElement).toHaveAttribute("data-theme", "dark");
@@ -103,15 +104,15 @@ describe("ThemeToggle", () => {
     button.focus();
     await user.keyboard("{Enter}{ArrowUp}{Enter}");
     expect(button).toHaveFocus();
-    expect(button).toHaveAccessibleName("Theme: Dark");
-    expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+    expect(button).toHaveAccessibleName("Theme: Sepia");
+    expect(document.documentElement).toHaveAttribute("data-theme", "sepia");
 
     await user.keyboard("{Enter}{ArrowDown}");
     expect(screen.getByRole("menuitemradio", { name: "System" })).toHaveFocus();
     await user.keyboard("{Escape}");
     expect(button).toHaveFocus();
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
-    expect(localStorage.getItem("mo-theme")).toBe("dark");
+    expect(localStorage.getItem("mo-theme")).toBe("sepia");
   });
 
   it("dismisses the menu on outside click", async () => {
